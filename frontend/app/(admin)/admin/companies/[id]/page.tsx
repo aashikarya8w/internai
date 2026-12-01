@@ -1,17 +1,18 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeftIcon, MapPinIcon, GlobeIcon, PhoneIcon,
   Building2Icon, CheckCircle2Icon, XCircleIcon, BriefcaseIcon,
-  UsersIcon, AwardIcon, CalendarIcon,
+  UsersIcon, AwardIcon, CalendarIcon, Loader2Icon,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Button } from "@/components/ui/button";
 import { useAdmin } from "@/hooks/useAdmin";
+import { adminApiService } from "@/services/api/adminApiService";
 import { initials } from "@/lib/formatters";
 
 interface PageProps {
@@ -21,9 +22,25 @@ interface PageProps {
 export default function AdminCompanyDetailPage({ params }: PageProps) {
   const { id } = use(params);
   const router = useRouter();
-  const { companies, internships, isLoading } = useAdmin();
+  const { companies, internships, isLoading, refetch } = useAdmin();
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const company = companies.find((c) => c.id === id);
   const companyInternships = internships.filter((i) => i.companyId === id);
+
+  async function handleVerify(status: "Verified" | "Rejected") {
+    setBusyAction(status);
+    setActionMessage(null);
+    try {
+      await adminApiService.verifyCompany(id, status);
+      await refetch();
+      setActionMessage(`Company ${status.toLowerCase()} successfully.`);
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : "Action failed.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -91,21 +108,34 @@ export default function AdminCompanyDetailPage({ params }: PageProps) {
 
           <div className="rounded-2xl border border-border/80 dark:border-white/10 bg-card/90 dark:bg-[#0e1322]/90 p-5 shadow-xl backdrop-blur-md space-y-2.5">
             <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1">Governance Directives</h4>
+            {actionMessage && (
+              <p className="text-xs font-medium text-primary">{actionMessage}</p>
+            )}
             <Button
               size="sm"
               className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs active:scale-95"
-              disabled={company.verificationStatus === "Verified"}
+              disabled={company.verificationStatus === "Verified" || busyAction !== null}
+              onClick={() => handleVerify("Verified")}
             >
-              <CheckCircle2Icon className="h-4 w-4 mr-1.5" />
+              {busyAction === "Verified" ? (
+                <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+              ) : (
+                <CheckCircle2Icon className="h-4 w-4 mr-1.5" />
+              )}
               Authorize Enterprise Accreditation
             </Button>
             <Button
               size="sm"
               variant="destructive"
               className="w-full text-xs font-semibold active:scale-95"
-              disabled={company.verificationStatus === "Rejected"}
+              disabled={company.verificationStatus === "Rejected" || busyAction !== null}
+              onClick={() => handleVerify("Rejected")}
             >
-              <XCircleIcon className="h-4 w-4 mr-1.5" />
+              {busyAction === "Rejected" ? (
+                <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+              ) : (
+                <XCircleIcon className="h-4 w-4 mr-1.5" />
+              )}
               Revoke / Reject Profile
             </Button>
           </div>

@@ -1,17 +1,18 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeftIcon, MapPinIcon, ClockIcon, IndianRupeeIcon, UsersIcon,
   BriefcaseIcon, Building2Icon, CheckCircle2Icon, XCircleIcon,
-  SparklesIcon, UserIcon, ArrowRightIcon, ShieldCheckIcon,
+  SparklesIcon, UserIcon, ArrowRightIcon, ShieldCheckIcon, Loader2Icon,
 } from "lucide-react";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAdmin } from "@/hooks/useAdmin";
+import { adminApiService } from "@/services/api/adminApiService";
 import { formatDate, formatStipendRange } from "@/lib/formatters";
 import Link from "next/link";
 import { ROUTES } from "@/lib/constants";
@@ -23,9 +24,39 @@ interface PageProps {
 export default function AdminInternshipDetailPage({ params }: PageProps) {
   const { id } = use(params);
   const router = useRouter();
-  const { internships, applications, isLoading } = useAdmin();
+  const { internships, applications, isLoading, refetch } = useAdmin();
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const internship = internships.find((i) => i.id === id);
   const apps = applications.filter((a) => a.internshipId === id);
+
+  async function handleApprove() {
+    setBusyAction("approve");
+    setActionMessage(null);
+    try {
+      await adminApiService.approveInternship(id);
+      await refetch();
+      setActionMessage("Internship approved and published.");
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : "Failed to approve internship.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleReject(reason: string) {
+    setBusyAction("reject");
+    setActionMessage(null);
+    try {
+      await adminApiService.rejectInternship(id, reason);
+      await refetch();
+      setActionMessage("Internship status updated.");
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : "Failed to update internship.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -176,20 +207,51 @@ export default function AdminInternshipDetailPage({ params }: PageProps) {
           {/* Governance Action Card */}
           <div className="rounded-2xl border border-border/80 dark:border-white/10 bg-card/90 dark:bg-[#0e1322]/90 p-6 shadow-xl backdrop-blur-md space-y-3">
             <h4 className="text-sm font-bold text-foreground mb-2">Governance Directives</h4>
+            {actionMessage && (
+              <p className="text-xs font-medium text-primary">{actionMessage}</p>
+            )}
             {internship.status === "Pending" && (
               <>
-                <Button className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold shadow-md active:scale-95" size="sm">
-                  <CheckCircle2Icon className="h-4 w-4 mr-1.5" />
+                <Button
+                  className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold shadow-md active:scale-95"
+                  size="sm"
+                  disabled={busyAction !== null}
+                  onClick={handleApprove}
+                >
+                  {busyAction === "approve" ? (
+                    <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2Icon className="h-4 w-4 mr-1.5" />
+                  )}
                   Grant Approval
                 </Button>
-                <Button variant="destructive" size="sm" className="w-full font-semibold active:scale-95">
-                  <XCircleIcon className="h-4 w-4 mr-1.5" />
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="w-full font-semibold active:scale-95"
+                  disabled={busyAction !== null}
+                  onClick={() => handleReject("Rejected by administrator")}
+                >
+                  {busyAction === "reject" ? (
+                    <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <XCircleIcon className="h-4 w-4 mr-1.5" />
+                  )}
                   Reject Posting
                 </Button>
               </>
             )}
             {internship.status === "Active" && (
-              <Button variant="destructive" size="sm" className="w-full font-semibold active:scale-95">
+              <Button
+                variant="destructive"
+                size="sm"
+                className="w-full font-semibold active:scale-95"
+                disabled={busyAction !== null}
+                onClick={() => handleReject("Closed by administrator")}
+              >
+                {busyAction === "reject" && (
+                  <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+                )}
                 Close Posting (Freeze Intake)
               </Button>
             )}

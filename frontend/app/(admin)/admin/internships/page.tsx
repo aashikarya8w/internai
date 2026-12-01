@@ -11,18 +11,30 @@ import { SearchInput } from "@/components/common/SearchInput";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { FilterBar } from "@/components/common/FilterBar";
-import { LinkButton } from "@/components/ui/button";
+import { LinkButton, Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAdmin } from "@/hooks/useAdmin";
+import { adminApiService } from "@/services/api/adminApiService";
 import { formatDate, formatStipendRange } from "@/lib/formatters";
 import type { Internship } from "@/types/internship";
 import { ROUTES } from "@/lib/constants";
 import Link from "next/link";
 
 export default function AdminInternshipsPage() {
-  const { internships } = useAdmin();
+  const { internships, refetch } = useAdmin();
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Record<string, string>>({});
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+
+  async function handleQuickApprove(id: string) {
+    setApprovingId(id);
+    try {
+      await adminApiService.approveInternship(id);
+      await refetch();
+    } finally {
+      setApprovingId(null);
+    }
+  }
 
   const pendingCount = internships.filter((i) => i.status === "Pending").length;
   const activeCount = internships.filter((i) => i.status === "Active").length;
@@ -133,13 +145,14 @@ export default function AdminInternshipsPage() {
             Review
           </LinkButton>
           {i.status === "Pending" && (
-            <LinkButton
-              href={`${ROUTES.admin.internships}/${i.id}`}
+            <Button
               size="sm"
+              disabled={approvingId === i.id}
+              onClick={() => handleQuickApprove(i.id)}
               className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs shadow-sm"
             >
-              Approve
-            </LinkButton>
+              {approvingId === i.id ? "Approving..." : "Approve"}
+            </Button>
           )}
         </div>
       ),

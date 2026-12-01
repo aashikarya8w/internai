@@ -1,11 +1,11 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeftIcon, GraduationCapIcon, MailIcon, MapPinIcon,
   CalendarIcon, AwardIcon, CheckCircle2Icon, XCircleIcon,
-  ShieldCheckIcon, Building2Icon, ArrowRightIcon,
+  ShieldCheckIcon, Building2Icon, ArrowRightIcon, Loader2Icon,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAdmin } from "@/hooks/useAdmin";
+import { adminApiService } from "@/services/api/adminApiService";
 import { formatDate, formatCGPA, initials } from "@/lib/formatters";
 import Link from "next/link";
 import { ROUTES } from "@/lib/constants";
@@ -24,10 +25,50 @@ interface PageProps {
 export default function AdminStudentDetailPage({ params }: PageProps) {
   const { id } = use(params);
   const router = useRouter();
-  const { students, applications, allocations, isLoading } = useAdmin();
+  const { students, applications, allocations, isLoading, refetch } = useAdmin();
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const student = students.find((s) => s.id === id);
   const apps = applications.filter((a) => a.studentId === id);
   const allocs = allocations.filter((a) => a.studentId === id);
+
+  async function handleVerify(status: "Verified" | "Rejected") {
+    setBusyAction(status);
+    setActionMessage(null);
+    try {
+      await adminApiService.verifyStudent(id, status);
+      await refetch();
+      setActionMessage(`Student ${status.toLowerCase()} successfully.`);
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : "Action failed.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleSuspend() {
+    if (!student) return;
+    const rawUserId = student.userId;
+    const targetUserId =
+      typeof rawUserId === "object" && rawUserId !== null
+        ? String((rawUserId as { _id?: string })._id || "")
+        : String(rawUserId || "");
+    if (!targetUserId) {
+      setActionMessage("Associated user account not found.");
+      return;
+    }
+    setBusyAction("suspend");
+    setActionMessage(null);
+    try {
+      await adminApiService.suspendUser(targetUserId, "Suspended by administrator");
+      await refetch();
+      setActionMessage("Student account suspended.");
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : "Failed to suspend account.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -93,12 +134,34 @@ export default function AdminStudentDetailPage({ params }: PageProps) {
 
           <div className="rounded-2xl border border-border/80 dark:border-white/10 bg-card/90 dark:bg-[#0e1322]/90 p-5 shadow-xl backdrop-blur-md space-y-2.5">
             <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1">Scholar Directives</h4>
-            <Button size="sm" className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs active:scale-95">
-              <CheckCircle2Icon className="h-4 w-4 mr-1.5" />
+            {actionMessage && (
+              <p className="text-xs font-medium text-primary">{actionMessage}</p>
+            )}
+            <Button
+              size="sm"
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs active:scale-95"
+              disabled={student.verificationStatus === "Verified" || busyAction !== null}
+              onClick={() => handleVerify("Verified")}
+            >
+              {busyAction === "Verified" ? (
+                <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+              ) : (
+                <CheckCircle2Icon className="h-4 w-4 mr-1.5" />
+              )}
               Verify Scholar Profile
             </Button>
-            <Button size="sm" variant="destructive" className="w-full text-xs font-semibold active:scale-95">
-              <XCircleIcon className="h-4 w-4 mr-1.5" />
+            <Button
+              size="sm"
+              variant="destructive"
+              className="w-full text-xs font-semibold active:scale-95"
+              disabled={busyAction !== null}
+              onClick={handleSuspend}
+            >
+              {busyAction === "suspend" ? (
+                <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+              ) : (
+                <XCircleIcon className="h-4 w-4 mr-1.5" />
+              )}
               Suspend Scholar Account
             </Button>
           </div>

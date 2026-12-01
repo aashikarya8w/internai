@@ -1,11 +1,11 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeftIcon, CheckIcon, Building2Icon, MapPinIcon,
   CalendarIcon, IndianRupeeIcon, CheckCircle2Icon, XCircleIcon,
-  SparklesIcon, UserIcon, ShieldCheckIcon,
+  SparklesIcon, UserIcon, ShieldCheckIcon, Loader2Icon,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -13,6 +13,7 @@ import { ScoreBar, ScoreCircle } from "@/components/common/ScoreBar";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Button } from "@/components/ui/button";
 import { useAdmin } from "@/hooks/useAdmin";
+import { adminApiService } from "@/services/api/adminApiService";
 import { formatDate, formatStipend } from "@/lib/formatters";
 
 interface PageProps {
@@ -22,8 +23,38 @@ interface PageProps {
 export default function AdminAllocationDetailPage({ params }: PageProps) {
   const { id } = use(params);
   const router = useRouter();
-  const { allocations, isLoading } = useAdmin();
+  const { allocations, isLoading, refetch } = useAdmin();
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const al = allocations.find((a) => a.id === id);
+
+  async function handleApprove() {
+    setBusyAction("approve");
+    setActionMessage(null);
+    try {
+      await adminApiService.approveAllocation(id);
+      await refetch();
+      setActionMessage("Allocation approved and locked.");
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : "Failed to approve allocation.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleReject() {
+    setBusyAction("reject");
+    setActionMessage(null);
+    try {
+      await adminApiService.rejectAllocation(id, "Rejected by administrator");
+      await refetch();
+      setActionMessage("Allocation rejected.");
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : "Failed to reject allocation.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -137,21 +168,36 @@ export default function AdminAllocationDetailPage({ params }: PageProps) {
 
           <div className="rounded-2xl border border-border/80 dark:border-white/10 bg-card/90 dark:bg-[#0e1322]/90 p-6 shadow-xl backdrop-blur-md space-y-3">
             <h4 className="text-sm font-bold text-foreground mb-2">Administrative Mandate</h4>
+            {actionMessage && (
+              <p className="text-xs font-medium text-primary">{actionMessage}</p>
+            )}
             {(al.status === "Recommended" || al.status === "Pending") && (
               <>
                 <Button
                   className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold shadow-md active:scale-95"
                   size="sm"
+                  disabled={busyAction !== null}
+                  onClick={handleApprove}
                 >
-                  <CheckCircle2Icon className="h-4 w-4 mr-1.5" />
+                  {busyAction === "approve" ? (
+                    <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2Icon className="h-4 w-4 mr-1.5" />
+                  )}
                   Confirm & Lock Seat
                 </Button>
                 <Button
                   variant="destructive"
                   size="sm"
                   className="w-full font-semibold active:scale-95"
+                  disabled={busyAction !== null}
+                  onClick={handleReject}
                 >
-                  <XCircleIcon className="h-4 w-4 mr-1.5" />
+                  {busyAction === "reject" ? (
+                    <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <XCircleIcon className="h-4 w-4 mr-1.5" />
+                  )}
                   Reject & Backfill
                 </Button>
               </>
