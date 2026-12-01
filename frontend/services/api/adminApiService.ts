@@ -47,6 +47,9 @@ export const adminApiService = {
   getApplicationById: (id: string) =>
     api.get(`/admin/applications/${id}`),
 
+  updateApplicationStatus: (id: string, status: "Shortlisted" | "Rejected" | "Allocated", notes?: string) =>
+    api.put(`/admin/applications/${id}/status`, { status, notes }),
+
   // AI Matching
   runAIMatching: () =>
     api.post("/admin/matching/run"),

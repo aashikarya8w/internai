@@ -10,6 +10,8 @@ import * as auditCtrl    from "../controllers/auditLogController";
 import * as reportCtrl   from "../controllers/reportController";
 import * as intelCtrl    from "../controllers/intelligenceController";
 import { authenticate, requireAdmin } from "../middleware/authMiddleware";
+import { validate } from "../middleware/validationMiddleware";
+import { updateStatusSchema } from "../validators/applicationValidator";
 
 const router = Router();
 router.use(authenticate, requireAdmin);
@@ -37,6 +39,7 @@ router.put("/internships/:id/reject", internshipCtrl.rejectInternship);
 // Applications
 router.get("/applications",           appCtrl.listApplications);
 router.get("/applications/:id",       appCtrl.getApplicationById);
+router.put("/applications/:id/status",validate(updateStatusSchema), appCtrl.updateApplicationStatus);
 
 // Allocations
 router.post("/allocations/run",       allocCtrl.runAllocation);

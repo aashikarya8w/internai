@@ -1,11 +1,11 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeftIcon, Building2Icon, CalendarIcon, CheckCircle2Icon,
   GraduationCapIcon, MapPinIcon, ShieldCheckIcon, UserIcon,
-  XCircleIcon, SparklesIcon, FileTextIcon, AwardIcon,
+  XCircleIcon, SparklesIcon, FileTextIcon, AwardIcon, Loader2Icon,
 } from "lucide-react";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { ScoreBar, ScoreCircle } from "@/components/common/ScoreBar";
@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useAdmin } from "@/hooks/useAdmin";
+import { adminApiService } from "@/services/api/adminApiService";
 import { formatDate } from "@/lib/formatters";
 import { Badge } from "@/components/ui/badge";
 
@@ -23,9 +24,25 @@ interface PageProps {
 export default function AdminApplicationDetailPage({ params }: PageProps) {
   const { id } = use(params);
   const router = useRouter();
-  const { applications, students, isLoading } = useAdmin();
+  const { applications, students, isLoading, refetch } = useAdmin();
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const app = applications.find((a) => a.id === id);
   const student = app ? students.find((s) => s.id === String(app.studentId)) : null;
+
+  async function handleStatusUpdate(status: "Shortlisted" | "Rejected") {
+    setBusyAction(status);
+    setActionMessage(null);
+    try {
+      await adminApiService.updateApplicationStatus(id, status);
+      await refetch();
+      setActionMessage(`Application ${status.toLowerCase()} successfully.`);
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : "Failed to update application.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -172,21 +189,34 @@ export default function AdminApplicationDetailPage({ params }: PageProps) {
           {/* Action Decision Card */}
           <div className="rounded-2xl border border-border/80 dark:border-white/10 bg-card/90 dark:bg-[#0e1322]/90 p-6 shadow-xl backdrop-blur-md space-y-3">
             <h4 className="text-sm font-bold text-foreground mb-2">Governance Controls</h4>
+            {actionMessage && (
+              <p className="text-xs font-medium text-primary">{actionMessage}</p>
+            )}
             <Button
               className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold shadow-md active:scale-95"
               size="sm"
-              disabled={app.status !== "Applied"}
+              disabled={app.status !== "Applied" || busyAction !== null}
+              onClick={() => handleStatusUpdate("Shortlisted")}
             >
-              <CheckCircle2Icon className="h-4 w-4 mr-1.5" />
+              {busyAction === "Shortlisted" ? (
+                <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+              ) : (
+                <CheckCircle2Icon className="h-4 w-4 mr-1.5" />
+              )}
               Direct Shortlist
             </Button>
             <Button
               variant="destructive"
               size="sm"
               className="w-full font-semibold active:scale-95"
-              disabled={app.status === "Rejected"}
+              disabled={app.status === "Rejected" || busyAction !== null}
+              onClick={() => handleStatusUpdate("Rejected")}
             >
-              <XCircleIcon className="h-4 w-4 mr-1.5" />
+              {busyAction === "Rejected" ? (
+                <Loader2Icon className="h-4 w-4 mr-1.5 animate-spin" />
+              ) : (
+                <XCircleIcon className="h-4 w-4 mr-1.5" />
+              )}
               Reject Application
             </Button>
             <Button
