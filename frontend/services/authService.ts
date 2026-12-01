@@ -463,11 +463,7 @@ export async function resetPasswordService(
 }
 
 export async function verifyEmailService(token: string): Promise<void> {
-  try {
-    await authApiService.verifyEmail(token);
-  } catch {
-    await delay(400);
-  }
+  await authApiService.verifyEmail(token);
 }
 
 export function getStudentProfile(userId: string) {
